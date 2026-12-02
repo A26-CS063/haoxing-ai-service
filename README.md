@@ -114,6 +114,25 @@ Skrip `src/tune_level.py` (`python -m src.tune_level`) mencari hyperparameter te
 - Model layanan **tetap Logistic Regression**. Selisihnya dengan Random Forest hasil penyetelan (CV 0.589 lawan 0.607) lebih kecil dari simpangan baku antar-lipat, dan data uji hanya 120 baris, sehingga selisih itu belum cukup untuk mengganti model. Keputusan ditinjau ulang saat data asli masuk.
 
 **Keterbatasan:** data tiruan, sehingga batas skor ditentukan oleh tumpang-tindih antar-level pada generator, bukan oleh hyperparameter. Skor CV "sesudah" cenderung optimistis karena konfigurasi dipilih dari skor yang sama. Augmentasi data tidak dilakukan, karena pada skor rubrik tabular, baris sintetis tambahan hanya mengulang asumsi generator yang sama.
+## 12. Keseimbangan kelas
+Skrip `src/check_balance.py` (`python -m src.check_balance`) memeriksa sebaran kelas pada dataset proyek dan menulis `docs/class_balance.md`. Ambang tidak seimbang: rasio kelas terbesar banding terkecil lebih dari 1,5.
+
+| Dataset | Target | Rasio maks:min | Seimbang? | Dipakai melatih model? |
+|---|---|---|---|---|
+| `rubrik_shuo_sintetis.csv` | level (5 kelas, 120 baris per kelas) | 1,0 | Ya | Ya |
+| `students_and_pretest.csv` (dari DS) | recommended_level (16 kelas, 3 sampai 16 baris) | 5,3 | Tidak | Tidak (format lama) |
+| `student_reviews.csv` (dari DS) | sentimen (38 positif, 12 negatif) | 3,2 | Tidak | Belum |
+
+**Penanganan.** Data level seimbang karena dibuat 120 baris per level, tetapi tetap ditangani secara pencegahan: `class_weight="balanced"` pada kedua model, pembagian data berstratifikasi, dan metrik F1-macro. Data DS yang tidak seimbang belum dipakai melatih model; bila nanti dipakai, kelas jarang digabung dulu atau diberi bobot kelas, kalimat duplikat dihapus, dan pembagian latih-uji dilakukan per kalimat unik.
+
+**Bukti bahwa penanganan bekerja.** Ketidakseimbangan dibuat sengaja pada data level (Shuo 4 dipangkas jadi 40 baris dan Shuo 5 jadi 15), lalu Logistic Regression dievaluasi dengan cross-validation 5 lipat:
+
+| Cara | CV F1-macro | Recall Shuo 5 (kelas terkecil) |
+|---|---|---|
+| Tanpa penanganan | 0.490 ± 0.067 | 0.200 |
+| `class_weight="balanced"` | 0.488 ± 0.043 | 0.533 |
+
+F1-macro hampir tidak berubah, tetapi kelas terkecil jauh lebih sering dikenali (recall naik dari 0.20 ke 0.53). **Keterbatasan:** simulasi memakai data tiruan dan sampel kecil. Pemeriksaan harus diulang pada data rubrik final dari Data Science (jalankan ulang skrip yang sama).
 ## Deploy publik
 Base URL: https://haoxing-ai-service.fastapicloud.dev
 - Swagger di `/docs`, cek hidup di `/health`.
