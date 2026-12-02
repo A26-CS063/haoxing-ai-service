@@ -100,6 +100,20 @@ Pemeriksaan sebaliknya: empat pertanyaan dalam konteks (kuota kelas Grammar, tan
 | Pertanyaan di luar konteks | Kalimat penolakan sopan yang mengarahkan ke admin Haoxing |
 
 Perilaku Gemini diuji tanpa memanggil layanan luar di `tests/test_faq_gemini.py` (sukses, coba ulang setelah 503, fallback setelah 503 berulang, fallback saat timeout). Back-end sebaiknya memakai timeout 35 detik untuk `/api/v1/faq`.
+## 11. Penyetelan hyperparameter
+Skrip `src/tune_level.py` (`python -m src.tune_level`) mencari hyperparameter terbaik dengan grid search dan cross-validation 5 lipat (F1-macro) pada data latih saja. Pembagian data sama dengan bagian 4 (seed 42, 20% data uji). Data uji dipakai sekali setelah konfigurasi dipilih. Rincian lengkap ada di `docs/tuning.md`.
+
+| Model | Kombinasi dicoba | CV F1 sebelum | CV F1 sesudah | F1 uji sebelum | F1 uji sesudah | Parameter terbaik |
+|---|---|---|---|---|---|---|
+| Logistic Regression | 10 | 0.579 ± 0.041 | 0.589 ± 0.058 | 0.610 | 0.605 | C = 0.1, class_weight = balanced |
+| Random Forest | 48 | 0.563 ± 0.060 | 0.607 ± 0.044 | 0.580 | 0.627 | max_depth = 3, min_samples_leaf = 10, n_estimators = 200 |
+
+**Pengaruh terhadap hasil model:**
+- Logistic Regression: tidak ada perbaikan berarti (CV naik 0.010, lebih kecil dari simpangan baku; F1 uji turun 0.005).
+- Random Forest: membaik (CV naik 0.044, F1 uji naik 0.047) dengan pohon yang lebih dangkal dan daun lebih besar, artinya model yang lebih sederhana bekerja lebih baik pada data yang memang berderau.
+- Model layanan **tetap Logistic Regression**. Selisihnya dengan Random Forest hasil penyetelan (CV 0.589 lawan 0.607) lebih kecil dari simpangan baku antar-lipat, dan data uji hanya 120 baris, sehingga selisih itu belum cukup untuk mengganti model. Keputusan ditinjau ulang saat data asli masuk.
+
+**Keterbatasan:** data tiruan, sehingga batas skor ditentukan oleh tumpang-tindih antar-level pada generator, bukan oleh hyperparameter. Skor CV "sesudah" cenderung optimistis karena konfigurasi dipilih dari skor yang sama. Augmentasi data tidak dilakukan, karena pada skor rubrik tabular, baris sintetis tambahan hanya mengulang asumsi generator yang sama.
 ## Deploy publik
 Base URL: https://haoxing-ai-service.fastapicloud.dev
 - Swagger di `/docs`, cek hidup di `/health`.
