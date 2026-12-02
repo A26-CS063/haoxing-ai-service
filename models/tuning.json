@@ -1,0 +1,31 @@
+[
+  {
+    "model": "Logistic Regression",
+    "n_kombinasi": 10,
+    "cv_sebelum": 0.579,
+    "cv_sebelum_std": 0.041,
+    "cv_sesudah": 0.589,
+    "cv_sesudah_std": 0.058,
+    "uji_sebelum": 0.61,
+    "uji_sesudah": 0.605,
+    "parameter_terbaik": {
+      "C": 0.1,
+      "class_weight": "balanced"
+    }
+  },
+  {
+    "model": "Random Forest",
+    "n_kombinasi": 48,
+    "cv_sebelum": 0.563,
+    "cv_sebelum_std": 0.06,
+    "cv_sesudah": 0.607,
+    "cv_sesudah_std": 0.044,
+    "uji_sebelum": 0.58,
+    "uji_sesudah": 0.627,
+    "parameter_terbaik": {
+      "max_depth": 3,
+      "min_samples_leaf": 10,
+      "n_estimators": 200
+    }
+  }
+]
