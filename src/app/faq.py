@@ -1,8 +1,11 @@
-"""Asisten FAQ: ambil konteks dari dokumen program (TF-IDF) lalu jawab dengan Gemini.
+"""Asisten FAQ (RAG): cari konteks di dokumen program, lalu jawab dengan Gemini.
 
-Jika GEMINI_API_KEY tidak ada atau layanan gagal, kembalikan kutipan konteks (mode fallback)
+Pencarian utama memakai embedding Gemini + indeks FAISS (models/faq_index.*, dibuat oleh
+python -m src.build_index). Jika indeks tidak ada atau sudah basi, kunci tidak ada, atau API embedding
+gagal, pencarian jatuh kembali ke TF-IDF. Jika Gemini gagal, jawaban berupa kutipan konteks (mode fallback)
 sehingga backend tetap mendapat jawaban yang jelas.
 """
+import json
 import os
 import time
 import re
@@ -12,7 +15,21 @@ import httpx
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-DOC = Path(__file__).resolve().parents[2] / "data/faq/program_haoxing.md"
+from src.app.embedding import embed
+
+try:  # FAISS opsional: tanpa FAISS, layanan tetap jalan dengan TF-IDF
+    import faiss
+except ImportError:  # pragma: no cover
+    faiss = None
+
+ROOT = Path(__file__).resolve().parents[2]
+DOC = ROOT / "data/faq/program_haoxing.md"
+INDEX_PATH = ROOT / "models/faq_index.faiss"
+META_PATH = ROOT / "models/faq_index.json"
+# Gerbang topik: potongan teratas harus punya cosine similarity >= ambang ini (diukur dengan
+# python -m src.eval_retrieval, lihat README bagian 13), kalau tidak pertanyaan dianggap di luar topik.
+MIN_SCORE_VEKTOR = float(os.getenv("EMBED_MIN_SCORE", "0.67"))
+MAKS_KONTEKS = 10  # batas jumlah potongan yang dikirim ke Gemini
 OFF_TOPIC_MSG = "Maaf, informasi itu belum tersedia. Silakan hubungi admin Haoxing Mandarin Center."
 
 SYSTEM = (
@@ -66,11 +83,63 @@ class FaqEngine:
         self.chunks = _chunks()
         self.vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
         self.mat = self.vec.fit_transform(self.chunks)
+        self.index = None
+        self._muat_indeks()
+
+    def _muat_indeks(self):
+        """Muat indeks FAISS bila ada dan masih cocok dengan potongan dokumen saat ini."""
+        if faiss is None or not (INDEX_PATH.exists() and META_PATH.exists()):
+            return
+        try:
+            meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+            if meta.get("chunks") != self.chunks:
+                print("[faq] indeks vektor basi (dokumen berubah), pakai TF-IDF. Jalankan: python -m src.build_index")
+                return
+            index = faiss.read_index(str(INDEX_PATH))
+            if index.ntotal == len(self.chunks):
+                self.index = index
+        except Exception as e:
+            print(f"[faq] indeks vektor gagal dimuat, pakai TF-IDF: {type(e).__name__}")
 
     def retrieve(self, q: str, k: int = 4, min_score: float = 0.15):
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        if self.index is not None and key:
+            try:
+                return self._retrieve_hibrida(q, k, min_score, key)
+            except Exception as e:  # API embedding gagal atau lambat: jangan matikan layanan
+                print(f"[faq] embedding gagal, pakai TF-IDF: {type(e).__name__}")
+        return [self.chunks[i] for i in self._tfidf_idx(q, k, min_score)]
+
+    def _retrieve_hibrida(self, q: str, k: int, min_score: float, key: str):
+        """Pencarian vektor menentukan topik; TF-IDF dan perluasan bagian melengkapi konteks.
+
+        1. Gerbang: jika skor vektor teratas < MIN_SCORE_VEKTOR, pertanyaan di luar topik (hasil kosong).
+        2. Ambil k potongan teratas menurut vektor, tanpa menyaring skor tiap potongan.
+        3. Tambahkan 2 potongan teratas TF-IDF (menangkap kata kunci seperti "alamat" yang kalah di vektor).
+        4. Jika dua potongan atau lebih berasal dari bagian (judul ##) yang sama, sertakan seluruh bagian itu
+           agar daftar seperti level HSK lengkap. Total dibatasi MAKS_KONTEKS.
+        """
+        v = embed([q], key, "RETRIEVAL_QUERY", percobaan=1, timeout=8)
+        sims, idx = self.index.search(v, k)
+        if sims[0][0] < MIN_SCORE_VEKTOR:
+            return []
+        pilih = [int(i) for i in idx[0] if i >= 0][:k]
+        for i in self._tfidf_idx(q, 2, min_score):
+            if i not in pilih:
+                pilih.append(i)
+        judul = [c.split(" | ")[0] for c in self.chunks]
+        hitung = {}
+        for i in pilih:
+            hitung[judul[i]] = hitung.get(judul[i], 0) + 1
+        for j, n in hitung.items():
+            if n >= 2:
+                pilih += [i for i, h in enumerate(judul) if h == j and i not in pilih]
+        return [self.chunks[i] for i in pilih][:MAKS_KONTEKS]
+
+    def _tfidf_idx(self, q: str, k: int, min_score: float) -> list[int]:
         sims = cosine_similarity(self.vec.transform([q]), self.mat)[0]
         idx = sims.argsort()[::-1][:k]
-        return [self.chunks[i] for i in idx if sims[i] >= min_score]
+        return [int(i) for i in idx if sims[i] >= min_score]
 
     def answer(self, q: str) -> dict:
         ctx = self.retrieve(q)

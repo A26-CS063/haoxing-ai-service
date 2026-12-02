@@ -133,6 +133,23 @@ Skrip `src/check_balance.py` (`python -m src.check_balance`) memeriksa sebaran k
 | `class_weight="balanced"` | 0.488 ± 0.043 | 0.533 |
 
 F1-macro hampir tidak berubah, tetapi kelas terkecil jauh lebih sering dikenali (recall naik dari 0.20 ke 0.53). **Keterbatasan:** simulasi memakai data tiruan dan sampel kecil. Pemeriksaan harus diulang pada data rubrik final dari Data Science (jalankan ulang skrip yang sama).
+## 13. RAG: pencarian vektor untuk asisten FAQ
+**Alur.** Dokumen program dipecah menjadi 72 potongan (satu baris per potongan, diawali judul bagiannya). Tiap potongan di-embed dengan model `gemini-embedding-001` (768 dimensi, dinormalisasi) dan disimpan di indeks FAISS (`models/faq_index.faiss`, dibuat dengan `python -m src.build_index`). Saat ada pertanyaan: (1) pertanyaan di-embed, (2) **gerbang topik**: bila skor cosine potongan teratas kurang dari 0,67, pertanyaan dianggap di luar topik dan dijawab dengan kalimat penolakan tanpa memanggil Gemini, (3) bila lolos, k=4 potongan teratas dibawa, ditambah 2 potongan TF-IDF (menangkap kata kunci seperti "alamat"), dan seluruh bagian dokumen dilampirkan bila dua potongan atau lebih berasal dari bagian yang sama (supaya daftar seperti level HSK lengkap; maksimal 10 potongan), (4) Gemini menjawab dengan prompt terstruktur (bagian 9). Model generasi: Gemini; model embedding: `gemini-embedding-001`; vector database: FAISS.
+
+**Pemilihan ambang.** Skor potongan teratas diukur dengan `python -m src.eval_retrieval` pada 18 pertanyaan dalam topik (terendah 0,696) dan 14 pertanyaan luar topik (tertinggi 0,645). Keduanya terpisah, ambang diambil di tengah: 0,67 (dapat diubah lewat variabel `EMBED_MIN_SCORE`).
+
+**Ketahanan.** Bila API embedding gagal atau lebih dari 8 detik, indeks tidak ada, atau indeks basi (isi dokumen berubah dan belum dibangun ulang, terdeteksi otomatis), pencarian kembali ke TF-IDF dan layanan tetap menjawab. Bila FAISS tidak terpasang, hal yang sama berlaku.
+
+**Evaluasi.** Set 3 berisi pertanyaan baru yang belum pernah dipakai untuk memilih ambang maupun memperbaiki pencarian:
+
+| Kelompok | Jumlah | Hasil |
+|---|---|---|
+| Luar topik (termasuk yang menyebut Pare atau kursus: oleh-oleh di Pare, harga kursus TOEFL) | 10 | 10 ditolak (9 oleh gerbang pencarian, 1 oleh Gemini) |
+| Dalam topik (Instagram, harga Grammar level 3, tote bag, syarat HSK, pre-test Shuo 2, DP, pelunasan, kuota HSK 4A, WhatsApp admin, aplikasi kelas online) | 10 | 10 terjawab sesuai isi dokumen pada pemeriksaan tim |
+
+**Riwayat perbaikan.** Set 2 (12 luar topik, 10 dalam topik) pada versi pertama: 12 dari 12 luar topik ditolak, tetapi hanya 6 dari 10 dalam topik terjawab. Diagnosis menunjukkan dua kelemahan nyata: potongan alamat tidak masuk enam teratas vektor, dan penyaringan skor per potongan membuang baris level HSK yang skornya hanya sedikit di bawah ambang. Keduanya diperbaiki dengan pencarian hibrida di atas. Dua kegagalan lain bukan masalah pencarian: "biaya kursus paket lengkap" (potongan yang diambil benar, tetapi Gemini terlalu berhati-hati; TF-IDF juga gagal) dan "cara daftar kelas" (dokumen tidak memuat prosedur). Set 2 tidak lagi independen karena dipakai untuk diagnosis. Pada 10 pertanyaan set 2 versi pertama, TF-IDF murni juga menjawab 6 dari 10, tetapi pertanyaan yang berhasil berbeda: vektor lebih lengkap untuk daftar (pengajar kelas online, perbedaan Shuo dan HSK), TF-IDF lebih baik untuk kata kunci tunggal (alamat).
+
+**Keterbatasan.** Sampel kecil (20 pertanyaan di set 3) dan pertanyaan ditulis oleh tim sendiri. Selisih skor dalam topik dan luar topik tipis (0,696 lawan 0,645), sehingga pertanyaan luar topik yang menyebut kata dekat dengan dokumen (misalnya Pare) paling rawan; Gemini menjadi lapis kedua. Pemotongan per baris membuat jawaban yang memerlukan beberapa baris bergantung pada perluasan bagian. Kasus "paket lengkap" masih ditolak keliru. Setiap pertanyaan memakai satu panggilan API embedding tambahan. Tes otomatis berjalan tanpa kunci API (jalur TF-IDF), sehingga empat tes xfail di `tests/test_offtopic.py` mendokumentasikan keterbatasan mode tanpa kunci, bukan RAG; jalur vektor diuji dengan embedding palsu (`tests/test_faq_vector.py`, `tests/test_embedding.py`) dan dengan `python -m src.eval_retrieval`.
 ## Deploy publik
 Base URL: https://haoxing-ai-service.fastapicloud.dev
 - Swagger di `/docs`, cek hidup di `/health`.
