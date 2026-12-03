@@ -2,30 +2,31 @@
   {
     "model": "Logistic Regression",
     "n_kombinasi": 10,
-    "cv_sebelum": 0.579,
-    "cv_sebelum_std": 0.041,
-    "cv_sesudah": 0.589,
-    "cv_sesudah_std": 0.058,
-    "uji_sebelum": 0.61,
-    "uji_sesudah": 0.605,
+    "cv_sebelum": 0.863,
+    "cv_sebelum_std": 0.006,
+    "cv_sesudah": 0.864,
+    "cv_sesudah_std": 0.01,
+    "uji_sebelum": 0.88,
+    "uji_sesudah": 0.878,
     "parameter_terbaik": {
       "C": 0.1,
-      "class_weight": "balanced"
+      "class_weight": null
     }
   },
   {
     "model": "Random Forest",
-    "n_kombinasi": 48,
-    "cv_sebelum": 0.563,
-    "cv_sebelum_std": 0.06,
-    "cv_sesudah": 0.607,
-    "cv_sesudah_std": 0.044,
-    "uji_sebelum": 0.58,
-    "uji_sesudah": 0.627,
+    "n_kombinasi": 24,
+    "cv_sebelum": 0.866,
+    "cv_sebelum_std": 0.008,
+    "cv_sesudah": 0.867,
+    "cv_sesudah_std": 0.008,
+    "uji_sebelum": 0.88,
+    "uji_sesudah": 0.88,
     "parameter_terbaik": {
-      "max_depth": 3,
-      "min_samples_leaf": 10,
-      "n_estimators": 200
+      "class_weight": null,
+      "max_depth": null,
+      "min_samples_leaf": 1,
+      "n_estimators": 300
     }
   }
 ]

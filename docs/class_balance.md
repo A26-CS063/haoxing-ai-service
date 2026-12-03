@@ -1,26 +1,33 @@
 # Keseimbangan kelas dataset
 
-Dibuat oleh `src/check_balance.py` pada 2026-12-02. Ambang tidak seimbang: rasio kelas terbesar banding terkecil lebih dari 1.5.
+Dibuat oleh `src/check_balance.py` pada 2026-12-03. Ambang tidak seimbang: rasio kelas terbesar banding terkecil lebih dari 1.5.
 
 | Dataset | Kolom target | Baris | Sebaran kelas | Rasio maks:min | Seimbang? | Dipakai melatih model? |
 |---|---|---|---|---|---|---|
-| `rubrik_shuo_sintetis.csv` | level | 600 | Shuo 1: 120, Shuo 2: 120, Shuo 3: 120, Shuo 4: 120, Shuo 5: 120 | 1.0 | Ya | Ya (model saran level Shuo) |
-| `students_and_pretest.csv` | recommended_level | 120 | Grammar 2: 16, Shuo Basic: 12, Basic: 11, HSK 1: 10, Shuo 1: 9, HSK 4B: 8, Shuo 2: 8, Grammar 1: 7, Grammar 4A: 7, HSK 2: 6, HSK 3: 6, Grammar Basic: 5, Grammar 3: 4, Shuo 3: 4, Shuo 4: 4, HSK 4A: 3 | 5.3 | Tidak | Tidak (format lama, digantikan rubrik 6 poin) |
-| `student_reviews.csv` | sentimen | 50 | positif: 38, negatif: 12 | 3.2 | Tidak | Belum (model sentimen belum dibuat) |
+| `shuo_level.csv` | level_final_laoshi | 15000 | Shuo 1: 744, Shuo 2: 6257, Shuo 3: 3836, Shuo 4: 3428, Shuo 5: 735 | 8.5 | Tidak | Ya (model saran level Shuo) |
+| `hsk_level.csv` | level_final_laoshi | 15000 | HSK 1: 6123, HSK 2: 3440, HSK 3: 2565, HSK 4: 1628, HSK 5: 896, HSK 6: 348 | 17.6 | Tidak | Tidak (level HSK ditentukan aturan, bukan model) |
+| `student_reviews.csv` | sentimen | 50 | negatif: 12, positif: 38 | 3.2 | Tidak | Belum (model sentimen belum dibuat) |
 
 ## Penanganan
 
-- `rubrik_shuo_sintetis.csv`: Seimbang karena dibuat 120 baris per level. Penanganan pencegahan tetap dipakai: class_weight="balanced" pada Logistic Regression dan Random Forest, pembagian data berstratifikasi, dan metrik F1-macro.
-- `students_and_pretest.csv`: Tidak dipakai melatih model. 16 kelas dengan 3 sampai 16 baris per kelas; bila nanti dipakai, kelas jarang harus digabung dulu dan dievaluasi dengan F1-macro.
-- `student_reviews.csv`: Tidak seimbang dan banyak kalimat duplikat. Bila dipakai: hapus duplikat, pisahkan data latih dan uji berdasarkan kalimat unik, class_weight="balanced", dan evaluasi dengan F1-macro. Menunggu tambahan data dari DS.
+- `shuo_level.csv`: Tidak seimbang (rasio sekitar 8,5). Tiga cara dibandingkan pada data latih yang sama: tanpa penanganan, class_weight="balanced", dan oversampling acak (hanya di data latih tiap lipatan). Hasil di bawah.
+- `hsk_level.csv`: Tidak seimbang (rasio sekitar 17,6), tetapi tidak dipakai melatih model karena label mengikuti aturan tetap (lihat README bagian 14), jadi tidak ada yang perlu ditangani.
+- `student_reviews.csv`: Tidak seimbang dan banyak kalimat duplikat. Bila dipakai: hapus duplikat, pisahkan data latih dan uji berdasarkan kalimat unik, class_weight="balanced", evaluasi dengan F1-macro.
 
-## Uji penanganan pada ketidakseimbangan buatan
+## Hasil penanganan pada data Shuo (dari `src/train_level.py`)
 
-Karena data level aslinya seimbang, ketidakseimbangan dibuat sengaja dengan memangkas data: Shuo 1: 120, Shuo 2: 120, Shuo 3: 120, Shuo 4: 40, Shuo 5: 15. Logistic Regression, cross-validation 5 lipat.
+Pembagian data latih/uji sama untuk semua baris (seed 42, stratifikasi). Recall per level pada data uji.
 
-| Cara | CV F1-macro | Recall Shuo 5 (kelas terkecil) |
-|---|---|---|
-| Tanpa penanganan | 0.49 ± 0.067 | 0.2 |
-| class_weight="balanced" | 0.488 ± 0.043 | 0.533 |
+| Model | Penanganan | CV F1-macro | F1-macro uji | Recall Shuo 1 | Recall Shuo 3 | Recall Shuo 5 |
+|---|---|---|---|---|---|---|
+| Logistic Regression | tanpa penanganan | 0.863 | 0.88 | 0.852 | 0.746 | 0.946 |
+| Logistic Regression | class_weight="balanced" | 0.842 | 0.854 | 0.98 | 0.798 | 0.993 |
+| Logistic Regression | oversampling acak | 0.842 | 0.854 | 0.98 | 0.798 | 0.993 |
+| Random Forest | tanpa penanganan | 0.866 | 0.88 | 0.852 | 0.755 | 0.946 |
+| Random Forest | class_weight="balanced" | 0.86 | 0.87 | 0.926 | 0.79 | 0.966 |
+| Random Forest | oversampling acak | 0.863 | 0.878 | 0.879 | 0.756 | 0.973 |
 
-Keterbatasan: simulasi ini memakai data tiruan dan sampel kecil, jadi selisih yang kecil tidak boleh dianggap bukti kuat. Pemeriksaan harus diulang pada data rubrik final dari Data Science.
+Model terpilih: Logistic Regression (tanpa penanganan).
+
+Keterbatasan: data DUMMY dari tim Data Science, jadi pola ketidakseimbangan dan hasil di atas belum tentu
+sama di data siswa asli. Jalankan ulang skrip ini dan `src/train_level.py` bila data berubah.

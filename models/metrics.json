@@ -2,31 +2,112 @@
   "results": [
     {
       "model": "Baseline (kelas mayoritas)",
-      "cv_f1_macro": 0.066,
-      "test_accuracy": 0.2,
-      "test_f1_macro": 0.067
+      "penanganan": "-",
+      "cv_f1_macro": 0.118,
+      "test_accuracy": 0.417,
+      "test_f1_macro": 0.118,
+      "recall_per_level": {
+        "Shuo 1": 0.0,
+        "Shuo 2": 1.0,
+        "Shuo 3": 0.0,
+        "Shuo 4": 0.0,
+        "Shuo 5": 0.0
+      }
     },
     {
       "model": "Logistic Regression",
-      "cv_f1_macro": 0.579,
-      "test_accuracy": 0.617,
-      "test_f1_macro": 0.61
+      "penanganan": "tanpa penanganan",
+      "cv_f1_macro": 0.863,
+      "test_accuracy": 0.87,
+      "test_f1_macro": 0.88,
+      "recall_per_level": {
+        "Shuo 1": 0.852,
+        "Shuo 2": 0.896,
+        "Shuo 3": 0.746,
+        "Shuo 4": 0.949,
+        "Shuo 5": 0.946
+      }
+    },
+    {
+      "model": "Logistic Regression",
+      "penanganan": "class_weight=\"balanced\"",
+      "cv_f1_macro": 0.842,
+      "test_accuracy": 0.857,
+      "test_f1_macro": 0.854,
+      "recall_per_level": {
+        "Shuo 1": 0.98,
+        "Shuo 2": 0.807,
+        "Shuo 3": 0.798,
+        "Shuo 4": 0.958,
+        "Shuo 5": 0.993
+      }
+    },
+    {
+      "model": "Logistic Regression",
+      "penanganan": "oversampling acak",
+      "cv_f1_macro": 0.842,
+      "test_accuracy": 0.855,
+      "test_f1_macro": 0.854,
+      "recall_per_level": {
+        "Shuo 1": 0.98,
+        "Shuo 2": 0.804,
+        "Shuo 3": 0.798,
+        "Shuo 4": 0.956,
+        "Shuo 5": 0.993
+      }
     },
     {
       "model": "Random Forest",
-      "cv_f1_macro": 0.563,
-      "test_accuracy": 0.583,
-      "test_f1_macro": 0.58
+      "penanganan": "tanpa penanganan",
+      "cv_f1_macro": 0.866,
+      "test_accuracy": 0.875,
+      "test_f1_macro": 0.88,
+      "recall_per_level": {
+        "Shuo 1": 0.852,
+        "Shuo 2": 0.9,
+        "Shuo 3": 0.755,
+        "Shuo 4": 0.955,
+        "Shuo 5": 0.946
+      }
+    },
+    {
+      "model": "Random Forest",
+      "penanganan": "class_weight=\"balanced\"",
+      "cv_f1_macro": 0.86,
+      "test_accuracy": 0.868,
+      "test_f1_macro": 0.87,
+      "recall_per_level": {
+        "Shuo 1": 0.926,
+        "Shuo 2": 0.843,
+        "Shuo 3": 0.79,
+        "Shuo 4": 0.965,
+        "Shuo 5": 0.966
+      }
+    },
+    {
+      "model": "Random Forest",
+      "penanganan": "oversampling acak",
+      "cv_f1_macro": 0.863,
+      "test_accuracy": 0.873,
+      "test_f1_macro": 0.878,
+      "recall_per_level": {
+        "Shuo 1": 0.879,
+        "Shuo 2": 0.884,
+        "Shuo 3": 0.756,
+        "Shuo 4": 0.961,
+        "Shuo 5": 0.973
+      }
     }
   ],
   "best": "Logistic Regression",
-  "n_train": 480,
-  "n_test": 120,
+  "best_penanganan": "tanpa penanganan",
+  "n_train": 12000,
+  "n_test": 3000,
   "class_counts": {
-    "Shuo 1": 120,
-    "Shuo 4": 120,
-    "Shuo 5": 120,
-    "Shuo 2": 120,
-    "Shuo 3": 120
+    "Shuo 2": 6257,
+    "Shuo 3": 3836,
+    "Shuo 4": 3428,
+    "Shuo 1": 744,
+    "Shuo 5": 735
   }
 }
