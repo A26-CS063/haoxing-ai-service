@@ -8,8 +8,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.app.faq import FaqEngine
-from src.preprocess import kategori, nilai_akhir
-from src.app.schemas import FaqRequest, FaqResponse, PredictLevelRequest, PredictLevelResponse
+from src.preprocess import BOBOT, kategori, nilai_akhir
+from src.app.schemas import (FaqRequest, FaqResponse, PredictHskRequest, PredictHskResponse,
+                             PredictLevelRequest, PredictLevelResponse)
+from src.hsk_rule import saran_hsk
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +55,7 @@ def predict_level(req: PredictLevelRequest):
     b = bundle()
     skor = {f: float(getattr(req, f)) for f in b["features"]}
     X = pd.DataFrame([skor], columns=b["features"])
+    skor = {f: v for f, v in skor.items() if f in BOBOT}
     model = b["model"]
     proba = model.predict_proba(X)[0]
     classes = [str(c) for c in model.classes_]
@@ -66,6 +69,16 @@ def predict_level(req: PredictLevelRequest):
         catatan="Saran saja, keputusan akhir di laoshi",
         model=b["name"],
     )
+
+
+@app.post("/api/v1/predict-hsk", response_model=PredictHskResponse, tags=["level"])
+def predict_hsk(req: PredictHskRequest):
+    level, alasan = saran_hsk(req.punya_sertifikat, req.level_sertifikat_terakhir,
+                              req.umur_sertifikat_bulan, req.skor_sertif_total)
+    return PredictHskResponse(
+        level_saran=f"HSK {level}", alasan=alasan, metode="aturan",
+        catatan="Saran berdasarkan aturan dari data tim Data Science, belum dikonfirmasi laoshi. "
+                "Level 4A/4B dan keputusan akhir di laoshi")
 
 
 @app.post("/api/v1/faq", response_model=FaqResponse, tags=["faq"])
