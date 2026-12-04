@@ -1,11 +1,14 @@
-"""Latih dan bandingkan model saran level Shuo dari 6 poin rubrik + level yang diminta siswa.
+"""Latih dan bandingkan model saran level Shuo dan HSK dari 6 poin rubrik (Shuo ditambah level yang diminta siswa).
 
-Jalankan:  python -m src.train_level
-Data: data/raw/shuo_level.csv (dummy dari tim Data Science, 15.000 baris, satu baris per siswa).
-Hasil: models/level_model.joblib, models/metrics.json, docs/model_comparison.md
+Jalankan:  python -m src.train_level          (melatih Shuo dan HSK)
+           python -m src.train_level hsk      (satu saja: shuo atau hsk)
+Data Shuo: data/raw/shuo_level.csv (dummy DS, 15.000 baris, satu baris per siswa).
+Data HSK : data/raw/hsk_rubrik.csv (dummy DS, pipeline klasifikasi_mandarin; penilaian terbaru per siswa).
+Hasil Shuo: models/level_model.joblib, models/metrics.json, docs/model_comparison.md
+Hasil HSK : models/hsk_model.joblib, models/metrics_hsk.json, docs/model_comparison_hsk.md
 
-Kelas tidak seimbang (Shuo 2 jauh lebih banyak dari Shuo 1 dan Shuo 5), jadi tiap model dicoba dengan tiga
-cara penanganan: tanpa penanganan, class_weight="balanced", dan oversampling acak (hanya di data latih).
+Bila kelas tidak seimbang (rasio terbesar:terkecil > 1,5, seperti Shuo), tiap model dicoba dengan tiga cara penanganan:
+tanpa penanganan, class_weight="balanced", dan oversampling acak (hanya di data latih). Bila seimbang (HSK), tanpa penanganan.
 """
 import json
 from pathlib import Path
@@ -21,19 +24,33 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.imbalance import Oversample
-from src.preprocess import LEVELS, MODEL_FEATURES, TARGET, load_shuo
+import sys
+
+from src.preprocess import FEATURES, LEVELS, LEVELS_HSK, MODEL_FEATURES, TARGET, load_hsk, load_shuo
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data/raw/shuo_level.csv"
+AMBANG_SEIMBANG = 1.5
+TES = {
+    "shuo": dict(nama="Shuo", data=ROOT / "data/raw/shuo_level.csv", load=load_shuo, fitur=MODEL_FEATURES, levels=LEVELS,
+                 model="models/level_model.joblib", metrik="models/metrics.json", doc="docs/model_comparison.md",
+                 sumber="`data/raw/shuo_level.csv`, data DUMMY dari tim Data Science (15.000 baris, satu baris per siswa)",
+                 fitur_doc="6 poin rubrik + `level_diminta` (level yang diminta siswa saat pre-test: 3, 4, atau 5)"),
+    "hsk": dict(nama="HSK", data=ROOT / "data/raw/hsk_rubrik.csv", load=load_hsk, fitur=FEATURES, levels=LEVELS_HSK,
+                model="models/hsk_model.joblib", metrik="models/metrics_hsk.json", doc="docs/model_comparison_hsk.md",
+                sumber="`data/raw/hsk_rubrik.csv`, data DUMMY dari tim Data Science (pipeline `klasifikasi_mandarin`; "
+                       "penilaian terbaru per siswa)",
+                fitur_doc="6 poin rubrik"),
+}
 SEED = 42
 TOLERANSI = 0.01
 PENANGANAN = ["tanpa penanganan", 'class_weight="balanced"', "oversampling acak"]
 
 
-def siapkan():
+def siapkan(tes="shuo"):
     """Data bersih dan pembagian 80/20 berstratifikasi (satu baris = satu siswa, jadi tidak ada siswa di kedua sisi)."""
-    df = load_shuo(DATA)
-    X, y = df[MODEL_FEATURES], df[TARGET].astype(object)
+    c = TES[tes]
+    df = c["load"](c["data"])
+    X, y = df[c["fitur"]], df[TARGET].astype(object)
     return df, X, y, *train_test_split(X, y, test_size=0.2, stratify=y, random_state=SEED)
 
 
@@ -56,27 +73,31 @@ def dengan_penanganan(nama, dasar, cara):
     return Oversample(clone(dasar), seed=SEED)
 
 
-def main():
-    df, X, y, X_tr, X_te, y_tr, y_te = siapkan()
+def latih(tes):
+    c = TES[tes]
+    df, X, y, X_tr, X_te, y_tr, y_te = siapkan(tes)
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+    vc = y.value_counts()
+    rasio = float(vc.max() / vc.min())
+    daftar_cara = PENANGANAN if rasio > AMBANG_SEIMBANG else PENANGANAN[:1]
 
     rows = []
     kandidat = {("Baseline (kelas mayoritas)", "-"): DummyClassifier(strategy="most_frequent")}
     for nama, dasar in model_dasar().items():
-        for cara in PENANGANAN:
+        for cara in daftar_cara:
             kandidat[(nama, cara)] = dengan_penanganan(nama, dasar, cara)
 
     for (nama, cara), model in kandidat.items():
         cv_f1 = cross_val_score(model, X_tr, y_tr, cv=cv, scoring="f1_macro").mean()
         model.fit(X_tr, y_tr)
         pred = model.predict(X_te)
-        rec = recall_score(y_te, pred, labels=LEVELS, average=None, zero_division=0)
+        rec = recall_score(y_te, pred, labels=c["levels"], average=None, zero_division=0)
         rows.append({
             "model": nama, "penanganan": cara,
             "cv_f1_macro": round(float(cv_f1), 3),
             "test_accuracy": round(float(accuracy_score(y_te, pred)), 3),
             "test_f1_macro": round(float(f1_score(y_te, pred, average="macro")), 3),
-            "recall_per_level": {l: round(float(r), 3) for l, r in zip(LEVELS, rec)},
+            "recall_per_level": {l: round(float(r), 3) for l, r in zip(c["levels"], rec)},
         })
 
     real = [r for r in rows if not r["model"].startswith("Baseline")]
@@ -89,15 +110,17 @@ def main():
     final = clone(kandidat[(best["model"], best["penanganan"])]).fit(X, y)  # latih ulang di seluruh data
 
     (ROOT / "models").mkdir(exist_ok=True)
-    joblib.dump({"model": final, "features": MODEL_FEATURES, "name": best["model"],
-                 "penanganan": best["penanganan"], "data": "dummy (tim Data Science)"},
-                ROOT / "models/level_model.joblib")
-    (ROOT / "models/metrics.json").write_text(json.dumps({
+    joblib.dump({"model": final, "features": c["fitur"], "name": best["model"],
+                 "penanganan": best["penanganan"], "data": "dummy (tim Data Science)"}, ROOT / c["model"])
+    (ROOT / c["metrik"]).write_text(json.dumps({
         "results": rows, "best": best["model"], "best_penanganan": best["penanganan"],
         "n_train": len(X_tr), "n_test": len(X_te), "class_counts": y.value_counts().to_dict(),
+        "rasio_kelas": round(rasio, 1),
     }, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    md = ["| Model | Penanganan kelas | CV F1-macro (5-fold, data latih) | Akurasi (uji) | F1-macro (uji) | Recall terendah per level (uji) |",
+    md = [f"Level {c['nama']}: {len(df)} siswa, rasio kelas terbesar:terkecil {rasio:.1f} "
+          f"({'tidak seimbang, tiga penanganan dicoba' if rasio > AMBANG_SEIMBANG else 'seimbang, tanpa penanganan'}).", "",
+          "| Model | Penanganan kelas | CV F1-macro (5-fold, data latih) | Akurasi (uji) | F1-macro (uji) | Recall terendah per level (uji) |",
           "|---|---|---|---|---|---|"]
     for r in rows:
         lo = min(r["recall_per_level"], key=r["recall_per_level"].get)
@@ -105,14 +128,20 @@ def main():
                   f"{r['test_f1_macro']} | {r['recall_per_level'][lo]} ({lo}) |")
     md += ["", f"Model terpilih: **{best['model']}**, penanganan **{best['penanganan']}** "
                "(model paling sederhana dengan CV F1-macro dalam 0,01 dari yang tertinggi).", "",
-           f"Recall per level pada data uji untuk model terpilih: "
+           "Recall per level pada data uji untuk model terpilih: "
            + ", ".join(f"{l} {v}" for l, v in best["recall_per_level"].items()) + ".", "",
-           "Fitur: 6 poin rubrik + `level_diminta` (level yang diminta siswa saat pre-test: 3, 4, atau 5).",
-           "Data: `data/raw/shuo_level.csv`, data DUMMY dari tim Data Science (15.000 baris, satu baris per siswa);",
+           f"Fitur: {c['fitur_doc']}.",
+           f"Data: {c['sumber']};",
            "angka di atas belum mencerminkan kualitas pada data siswa asli Haoxing."]
     (ROOT / "docs").mkdir(exist_ok=True)
-    (ROOT / "docs/model_comparison.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (ROOT / c["doc"]).write_text("\n".join(md) + "\n", encoding="utf-8")
+    print(f"=== {c['nama']} ===")
     print("\n".join(md))
+
+
+def main():
+    for tes in (sys.argv[1:] or list(TES)):
+        latih(tes)
 
 
 if __name__ == "__main__":
