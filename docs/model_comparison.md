@@ -1,3 +1,5 @@
+Level Shuo: 15000 siswa, rasio kelas terbesar:terkecil 8.5 (tidak seimbang, tiga penanganan dicoba).
+
 | Model | Penanganan kelas | CV F1-macro (5-fold, data latih) | Akurasi (uji) | F1-macro (uji) | Recall terendah per level (uji) |
 |---|---|---|---|---|---|
 | Baseline (kelas mayoritas) | - | 0.118 | 0.417 | 0.118 | 0.0 (Shuo 1) |

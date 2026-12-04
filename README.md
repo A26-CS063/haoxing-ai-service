@@ -3,9 +3,9 @@
 Layanan AI untuk aplikasi Haoxing Mandarin Center: saran level Shuo dari rubrik penilaian laoshi dan asisten FAQ. Disajikan lewat **FastAPI** (Swagger di `/docs`) dan dipanggil oleh back-end aplikasi (Express).
 
 ## 1. Masalah yang diselesaikan model
-Penempatan level Shuo (1-5) saat ini dinilai laoshi dengan rubrik 6 poin (pre-test dipakai untuk Shuo 3-5; kelas HSK memakai sertifikat). Penilaian yang tidak konsisten membuat level sering tidak sesuai, dan Haoxing tidak memberi refund setelah kelas berjalan. Layanan memberi dua saran, keduanya hanya saran dan keputusan akhir tetap di laoshi:
+Penempatan level Shuo (1-5) saat ini dinilai laoshi dengan rubrik 6 poin (pre-test dipakai untuk Shuo 3-5; kelas HSK memakai sertifikat). Penilaian yang tidak konsisten membuat level sering tidak sesuai, dan Haoxing tidak memberi refund setelah kelas berjalan. Layanan memberi dua saran level, keduanya hanya saran dan keputusan akhir tetap di laoshi:
 - **Level Shuo 1-5**: model machine learning dari 6 skor rubrik dan level yang diminta siswa (3, 4, atau 5). Level final dari laoshi disimpan untuk melatih ulang model.
-- **Level HSK**: **aturan tetap**, bukan model, dari data sertifikat (bagian 14).
+- **Level HSK (1, 2, 3, 4A, 4B)**: model machine learning dari 6 skor rubrik yang sama. Keputusan tim: level HSK dinilai dari rubrik, bukan sertifikat (bagian 14).
 
 Asisten FAQ menjawab pertanyaan calon siswa (program, harga, jadwal, asrama, refund) dari brosur Haoxing dengan Gemini, dan tetap menjawab dari kutipan brosur bila Gemini gagal (mode fallback).
 
@@ -13,7 +13,8 @@ Asisten FAQ menjawab pertanyaan calon siswa (program, harga, jadwal, asrama, ref
 | Item | Sumber |
 |---|---|
 | `data/raw/shuo_level.csv` (15.000 baris) | Data **DUMMY** dari tim Data Science (satu baris per siswa: 6 skor rubrik, level diminta, level final laoshi). Dipakai melatih model Shuo. Bukan data siswa asli |
-| `data/raw/hsk_level.csv` (15.000 baris) | Data **DUMMY** dari tim Data Science. Dipakai untuk memeriksa aturan HSK, bukan untuk melatih model |
+| `data/raw/hsk_rubrik.csv` (7.481 baris, 6.204 siswa) | Data **DUMMY** dari tim Data Science (pipeline `klasifikasi_mandarin`): 6 skor rubrik dan level HSK final. Dipakai melatih model HSK |
+| `data/raw/hsk_level.csv` (15.000 baris) | Data **DUMMY** dari tim Data Science berformat sertifikat (label mengikuti aturan sertifikat). **Tidak dipakai** setelah tim memutuskan HSK dari rubrik (bagian 14) |
 | `data/raw/rubrik_shuo_sintetis.csv`, `src/make_dummy_rubrik.py` | Data tiruan lama (600 baris) buatan AE, tidak dipakai pelatihan lagi |
 | Rubrik 6 poin, bobot, kategori nilai | Dokumen "Rubrik Penilaian Kelas Speaking" dari Haoxing Mandarin Center |
 | Daftar level (Shuo 1-5, HSK 1, 2, 3, 4A, 4B), aturan pre-test | Keterangan pihak Haoxing (admin) lewat WhatsApp |
@@ -22,15 +23,16 @@ Asisten FAQ menjawab pertanyaan calon siswa (program, harga, jadwal, asrama, ref
 | Library | FastAPI, scikit-learn, pandas, joblib, httpx, python-dotenv (open source) |
 | Gemini API | Layanan generative AI (Google), model `gemini-3.5-flash-lite`, kunci lewat variabel lingkungan |
 
-## 3. Preprocessing (`src/preprocess.py`, fungsi `load_shuo`)
+## 3. Preprocessing (`src/preprocess.py`: `load_shuo`, `load_hsk`)
 1. Ganti nama kolom (`skor_*` menjadi nama poin, `level_diminta_n` menjadi `level_diminta`, `level_final_laoshi` menjadi target).
 2. Buang duplikat `student_id`, baris dengan nilai kosong, skor di luar 0-100, `level_diminta` di luar 3-5, dan label di luar Shuo 1-5.
 3. Fitur: 6 poin rubrik (`pelafalan`, `kelancaran`, `tata_bahasa`, `kosakata`, `nada`, `komunikasi`) dan `level_diminta`. Nilai akhir (rata-rata berbobot 20/20/20/20/10/10) dan kategori (Excellent sampai Needs Improvement) dihitung di API, bukan fitur model.
 4. Target = level Shuo 1-5.
 5. Pembagian data 80/20 (stratified, seed 42; satu baris = satu siswa, jadi tidak ada siswa di kedua sisi). CV 5-fold pada data latih; model akhir dilatih ulang di seluruh data untuk deployment.
+6. Data HSK (`load_hsk`): fitur 6 poin rubrik, target level HSK 1, 2, 3, 4A, 4B. Satu siswa bisa punya beberapa penilaian dengan level berbeda (637 siswa naik level), jadi hanya penilaian terbaru per siswa yang dipakai (7.481 baris menjadi 6.204 siswa). Tanpa itu, siswa yang sama bisa berada di data latih dan data uji sehingga angka terlalu bagus.
 
 ## 4. Perbandingan model
-Hasil dari `python -m src.train_level` (ditulis ke `docs/model_comparison.md`). Kelas tidak seimbang (Shuo 2: 6.257 baris, Shuo 5: 735), jadi tiap model dicoba dengan tiga penanganan.
+Hasil dari `python -m src.train_level` (melatih Shuo dan HSK; ditulis ke `docs/model_comparison.md` dan `docs/model_comparison_hsk.md`). **Shuo.** Kelas tidak seimbang (Shuo 2: 6.257 baris, Shuo 5: 735), jadi tiap model dicoba dengan tiga penanganan.
 
 | Model | Penanganan kelas | CV F1-macro | Akurasi uji | F1-macro uji | Recall terendah (uji) |
 |---|---|---|---|---|---|
@@ -44,13 +46,24 @@ Hasil dari `python -m src.train_level` (ditulis ke `docs/model_comparison.md`). 
 
 **Model terpilih: Logistic Regression tanpa penanganan.** Aturan pemilihan: CV F1-macro tertinggi di antara model non-baseline; bila selisihnya kurang dari 0,01 (di bawah simpangan baku antar-lipat), pilih yang paling sederhana. Random Forest hanya unggul 0,003 pada CV, dan berkasnya sekitar 74 MB lawan 2,5 kB untuk Logistic Regression. Recall per level (uji): Shuo 1 0,852; Shuo 2 0,896; Shuo 3 0,746; Shuo 4 0,949; Shuo 5 0,946. Level Shuo 3 paling sulit karena berada di tengah dan tumpang tindih dengan tetangganya.
 
-**Keterbatasan:** data DUMMY dari tim Data Science (labelnya ditandai demikian di berkasnya), jadi angka ini menunjukkan alur dan konsistensi data, bukan kualitas pada siswa asli Haoxing. Hasil hanya saran; laoshi memutuskan level. Latih ulang setelah data penilaian laoshi yang sebenarnya terkumpul.
+**HSK.** Kelas dibuat seimbang oleh tim DS (rasio 1,3), jadi tanpa penanganan kelas. 4.963 siswa latih, 1.241 uji.
+
+| Model | CV F1-macro | Akurasi uji | F1-macro uji | Recall terendah (uji) |
+|---|---|---|---|---|
+| Baseline (kelas mayoritas) | 0.073 | 0.222 | 0.073 | 0.0 (HSK 2) |
+| Logistic Regression | 0.895 | 0.906 | 0.902 | 0.812 (HSK 4A) |
+| Random Forest | 0.890 | 0.890 | 0.887 | 0.793 (HSK 4A) |
+
+**Model HSK terpilih: Logistic Regression** (aturan pemilihan sama). Recall per level (uji): HSK 1 0,971; HSK 2 0,924; HSK 3 0,861; HSK 4A 0,812; HSK 4B 0,948. Kesalahan terjadi di level yang bersebelahan, terutama 3 dan 4A.
+
+**Keterbatasan:** data DUMMY dari tim Data Science, jadi angka ini menunjukkan alur dan konsistensi data, bukan kualitas pada siswa asli Haoxing. Skor rubrik hanya menilai kemampuan berbicara; bila Haoxing menempatkan HSK dengan cara lain, saran model bisa berbeda dari keputusan laoshi. Hasil hanya saran; laoshi memutuskan level. Latih ulang setelah data penilaian laoshi yang sebenarnya terkumpul.
+
 ## 5. Menjalankan
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env            # isi GEMINI_API_KEY (opsional; tanpa kunci jawaban FAQ mode fallback)
-python -m src.train_level       # melatih dan menyimpan models/level_model.joblib (wajib sebelum menjalankan API)
+python -m src.train_level       # melatih dan menyimpan models/level_model.joblib (Shuo dan HSK; wajib sebelum menjalankan API)
 uvicorn src.app.main:app --reload   # http://127.0.0.1:8000/docs
 pytest -q                       # uji
 ```
@@ -69,10 +82,9 @@ Lihat `docs/api-contract.md`.
 
 ## 8. Struktur
 ```
-src/preprocess.py   preprocessing data Shuo dan pemetaan target
-src/train_level.py  latih + bandingkan model Shuo
+src/preprocess.py   preprocessing data Shuo dan HSK, pemetaan target
+src/train_level.py  latih + bandingkan model Shuo dan HSK
 src/imbalance.py    oversampling acak (dipakai di dalam cross-validation)
-src/hsk_rule.py     aturan level HSK dari sertifikat
 src/app/            FastAPI (main, schemas, faq)
 tests/              uji API
 models/             model terlatih
@@ -130,7 +142,8 @@ Skrip `src/check_balance.py` (`python -m src.check_balance`) memeriksa sebaran k
 | Dataset | Target | Rasio maks:min | Seimbang? | Dipakai melatih model? |
 |---|---|---|---|---|
 | `shuo_level.csv` (dari DS) | level Shuo 1-5 (744 / 6.257 / 3.836 / 3.428 / 735) | 8,5 | Tidak | Ya |
-| `hsk_level.csv` (dari DS) | level HSK 1-6 | 17,6 | Tidak | Tidak (aturan, bukan model) |
+| `hsk_rubrik.csv` (dari DS) | level HSK 1, 2, 3, 4A, 4B (1.491 / 1.504 / 1.496 / 1.503 / 1.487 baris) | 1,0 | Ya | Ya (satu baris terbaru per siswa; rasio 1,3) |
+| `hsk_level.csv` (dari DS) | level HSK 1-6 (format sertifikat) | 17,6 | Tidak | Tidak (tidak dipakai, bagian 14) |
 | `student_reviews.csv` (dari DS) | sentimen (38 positif, 12 negatif) | 3,2 | Tidak | Belum |
 
 **Penanganan pada data Shuo.** Tiga cara dibandingkan pada pembagian data yang sama (hasil lengkap di bagian 4 dan `docs/class_balance.md`): tanpa penanganan, `class_weight="balanced"`, dan oversampling acak (dilakukan di dalam tiap lipatan CV, sehingga data validasi tidak bocor).
@@ -143,7 +156,7 @@ Skrip `src/check_balance.py` (`python -m src.check_balance`) memeriksa sebaran k
 
 Penanganan menaikkan recall kelas jarang (Shuo 1 dari 0,85 ke 0,98), tetapi menurunkan F1-macro sekitar 0,02 karena banyak siswa Shuo 2 (kelas terbesar) jadi salah diprediksi ke level lain. **Keputusan: layanan memakai model tanpa penanganan**, karena F1-macro adalah metrik pemilihan model dan tidak ada penanganan yang melampaui toleransi 0,01 di CV. Bila laoshi menilai salah menempatkan siswa Shuo 1/Shuo 5 lebih mahal daripada salah menempatkan Shuo 2, ganti ke `class_weight="balanced"`: itu keputusan produk, bukan teknis. Oversampling dan `class_weight` memberi hasil hampir sama pada Logistic Regression.
 
-**Keterbatasan:** semua angka dari data DUMMY. Jalankan ulang `src.train_level` dan `src.check_balance` saat data asli masuk.
+Data HSK sudah seimbang, jadi tidak ada penanganan. **Keterbatasan:** semua angka dari data DUMMY, dan keseimbangan HSK dibuat tim DS (bukan sebaran siswa nyata). Jalankan ulang `src.train_level` dan `src.check_balance` saat data asli masuk.
 
 ## 13. RAG: pencarian vektor untuk asisten FAQ
 **Alur.** Dokumen program dipecah menjadi 72 potongan (satu baris per potongan, diawali judul bagiannya). Tiap potongan di-embed dengan model `gemini-embedding-001` (768 dimensi, dinormalisasi) dan disimpan di indeks FAISS (`models/faq_index.faiss`, dibuat dengan `python -m src.build_index`). Saat ada pertanyaan: (1) pertanyaan di-embed, (2) **gerbang topik**: bila skor cosine potongan teratas kurang dari 0,67, pertanyaan dianggap di luar topik dan dijawab dengan kalimat penolakan tanpa memanggil Gemini, (3) bila lolos, k=4 potongan teratas dibawa, ditambah 2 potongan TF-IDF (menangkap kata kunci seperti "alamat"), dan seluruh bagian dokumen dilampirkan bila dua potongan atau lebih berasal dari bagian yang sama (supaya daftar seperti level HSK lengkap; maksimal 10 potongan), (4) Gemini menjawab dengan prompt terstruktur (bagian 9). Model generasi: Gemini; model embedding: `gemini-embedding-001`; vector database: FAISS.
@@ -162,24 +175,20 @@ Penanganan menaikkan recall kelas jarang (Shuo 1 dari 0,85 ke 0,98), tetapi menu
 **Riwayat perbaikan.** Set 2 (12 luar topik, 10 dalam topik) pada versi pertama: 12 dari 12 luar topik ditolak, tetapi hanya 6 dari 10 dalam topik terjawab. Diagnosis menunjukkan dua kelemahan nyata: potongan alamat tidak masuk enam teratas vektor, dan penyaringan skor per potongan membuang baris level HSK yang skornya hanya sedikit di bawah ambang. Keduanya diperbaiki dengan pencarian hibrida di atas. Dua kegagalan lain bukan masalah pencarian: "biaya kursus paket lengkap" (potongan yang diambil benar, tetapi Gemini terlalu berhati-hati; TF-IDF juga gagal) dan "cara daftar kelas" (dokumen tidak memuat prosedur). Set 2 tidak lagi independen karena dipakai untuk diagnosis. Pada 10 pertanyaan set 2 versi pertama, TF-IDF murni juga menjawab 6 dari 10, tetapi pertanyaan yang berhasil berbeda: vektor lebih lengkap untuk daftar (pengajar kelas online, perbedaan Shuo dan HSK), TF-IDF lebih baik untuk kata kunci tunggal (alamat).
 
 **Keterbatasan.** Sampel kecil (20 pertanyaan di set 3) dan pertanyaan ditulis oleh tim sendiri. Selisih skor dalam topik dan luar topik tipis (0,696 lawan 0,645), sehingga pertanyaan luar topik yang menyebut kata dekat dengan dokumen (misalnya Pare) paling rawan; Gemini menjadi lapis kedua. Pemotongan per baris membuat jawaban yang memerlukan beberapa baris bergantung pada perluasan bagian. Kasus "paket lengkap" masih ditolak keliru. Setiap pertanyaan memakai satu panggilan API embedding tambahan. Tes otomatis berjalan tanpa kunci API (jalur TF-IDF), sehingga empat tes xfail di `tests/test_offtopic.py` mendokumentasikan keterbatasan mode tanpa kunci, bukan RAG; jalur vektor diuji dengan embedding palsu (`tests/test_faq_vector.py`, `tests/test_embedding.py`) dan dengan `python -m src.eval_retrieval`.
-## 14. Aturan level HSK (bukan model)
-Endpoint `POST /api/v1/predict-hsk` memakai aturan, bukan model ML. Alasannya: di `data/raw/hsk_level.csv` (15.000 baris) label **100% mengikuti aturan tetap**, jadi model hanya akan menghafal aturan itu dan kurang transparan daripada aturannya sendiri.
+## 14. Level HSK: dari rubrik, bukan sertifikat
+Endpoint `POST /api/v1/predict-hsk` memakai model dari 6 skor rubrik (bagian 4), sama seperti Shuo tanpa `level_diminta`.
 
-| Kondisi | Saran |
-|---|---|
-| Tanpa sertifikat | HSK 1 |
-| Punya sertifikat level n, skor total >= 60 **dan** umur sertifikat <= 24 bulan | HSK n+1 |
-| Punya sertifikat level n, selain itu | HSK n |
+**Keputusan tim (dikonfirmasi ketua tim, 4 Desember 2026):** awalnya level HSK akan ditentukan dari sertifikat HSK, tetapi itu "agak ribet dibuat", jadi tim memakai rubrik penilaian. Ini penyederhanaan keputusan tim untuk MVP, bukan keterangan bahwa Haoxing menilai HSK dengan rubrik; keterangan awal dari pihak Haoxing menyebut kelas HSK memakai sertifikat.
 
-Aturan di kode: `src/hsk_rule.py`; batas (skor 60, 24 bulan) diuji di `tests/test_hsk_rule.py`.
+**Alternatif yang tidak dipakai:** data `hsk_level.csv` berlabel aturan sertifikat (tanpa sertifikat HSK 1; skor total >= 60 dan umur sertifikat <= 24 bulan naik satu level; selain itu tetap). Karena label mengikuti aturan tetap 100%, model hanya akan menghafal aturan itu. Versi sebelumnya sempat menyediakan endpoint berbasis aturan ini; sudah dihapus.
 
 **Batasan yang perlu diketahui:**
-- Aturan diambil dari data DUMMY tim Data Science dan **belum dikonfirmasi laoshi/Haoxing**.
-- Data DS memakai HSK 1-6, sedangkan program Haoxing HSK 1, 2, 3, 4A, 4B. Untuk hasil level 4 ke atas, pembagian 4A/4B diputuskan laoshi.
-- Kolom `keterangan_sistem` di data DS berisi jawaban, jadi tidak dipakai.
+- Data dari tim DS adalah dummy.
+- Rubrik menilai kemampuan berbicara; penempatan HSK sebenarnya di Haoxing bisa bergantung hal lain (sertifikat, hasil pre-test tertulis). Pembagian 4A dan 4B juga belum dijelaskan pihak Haoxing.
+- Saran hanya membantu laoshi; keputusan akhir di laoshi.
 
 ## Deploy publik
 Base URL: https://haoxing-ai-service.fastapicloud.dev
 - Swagger di `/docs`, cek hidup di `/health`.
 - Paket gratis bisa tidur saat lama tidak dipakai, jadi panggilan pertama setelah idle dapat lebih lambat. Backend sebaiknya memakai timeout 35 detik untuk `/api/v1/faq`.
-- `/api/v1/predict-level` (field `level_diminta` wajib) dan `/api/v1/predict-hsk`: kontrak di `docs/api-contract.md`.
+- `/api/v1/predict-level` (field `level_diminta` wajib) dan `/api/v1/predict-hsk` (6 skor rubrik): kontrak di `docs/api-contract.md`.

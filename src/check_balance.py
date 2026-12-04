@@ -20,9 +20,12 @@ DATASET = [
     ("shuo_level.csv", "level_final_laoshi", "Ya (model saran level Shuo)",
      "Tidak seimbang (rasio sekitar 8,5). Tiga cara dibandingkan pada data latih yang sama: tanpa penanganan, "
      "class_weight=\"balanced\", dan oversampling acak (hanya di data latih tiap lipatan). Hasil di bawah."),
-    ("hsk_level.csv", "level_final_laoshi", "Tidak (level HSK ditentukan aturan, bukan model)",
-     "Tidak seimbang (rasio sekitar 17,6), tetapi tidak dipakai melatih model karena label mengikuti aturan "
-     "tetap (lihat README bagian 14), jadi tidak ada yang perlu ditangani."),
+    ("hsk_rubrik.csv", "level_final_laoshi", "Ya (model saran level HSK, penilaian terbaru per siswa)",
+     "Dibuat seimbang oleh tim DS (baris tiap level hampir sama; rasio 1,3 setelah satu baris per siswa), jadi "
+     "tidak diberi penanganan kelas. Pembagian latih/uji berstratifikasi dan satu baris per siswa."),
+    ("hsk_level.csv", "level_final_laoshi", "Tidak (data format sertifikat, tidak dipakai)",
+     "Tidak seimbang (rasio sekitar 17,6), tetapi tidak dipakai: tim memutuskan level HSK dari rubrik, bukan "
+     "sertifikat (lihat README bagian 14). Label berkas ini mengikuti aturan sertifikat."),
     ("student_reviews.csv", "sentimen", "Belum (model sentimen belum dibuat)",
      "Tidak seimbang dan banyak kalimat duplikat. Bila dipakai: hapus duplikat, pisahkan data latih dan uji "
      "berdasarkan kalimat unik, class_weight=\"balanced\", evaluasi dengan F1-macro."),
