@@ -1,7 +1,7 @@
 {
  "model": "gemini-embedding-001",
  "dim": 768,
- "doc_sha256": "300201b976b47c631dd8a8f4fb58db5a7c77dde8e248599ac040a678ef35c902",
+ "doc_sha256": "a6a60f7d7d52648a2c3e5b867e84be4da93e5eeca73b63f6d9c11273e7929397",
  "chunks": [
   "## Kelas Shuo Online (Lancar Ngomong Mandarin, via Zoom), biaya dan harga | Shuo Online Pronunciation (Kouyin) Special Class: Rp300.000, 8 orang per kelas",
   "## Kelas Shuo Online (Lancar Ngomong Mandarin, via Zoom), biaya dan harga | Shuo Online Basic: Rp250.000, 10 orang per kelas",
@@ -70,8 +70,8 @@
   "## Alur pendaftaran siswa (keterangan pihak Haoxing, bukan dari brosur) | Untuk konsultasi awal dan informasi pendaftaran, calon siswa dapat menghubungi admin Haoxing lewat WhatsApp 0857-8822-4741",
   "## Alur pendaftaran siswa (keterangan pihak Haoxing, bukan dari brosur) | Pre-test hanya diperlukan untuk kelas Shuo level 3 sampai 5, sedangkan kelas HSK memerlukan bukti sertifikat level sebelumnya",
   "## Alur pendaftaran siswa (keterangan pihak Haoxing, bukan dari brosur) | Pembayaran bisa DP terlebih dahulu dan dilunasi paling lambat H-1 sebelum periode kelas dimulai",
-  "## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing, perlu dikonfirmasi ke admin) | Menurut keterangan pihak Haoxing, program bimbingan khusus persiapan ujian HSK sepertinya belum tersedia; yang tersedia adalah kelas HSK reguler dari HSK 1 sampai HSK 4B",
-  "## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing, perlu dikonfirmasi ke admin) | Untuk kepastian soal bimbingan persiapan ujian HSK, calon siswa dapat bertanya langsung ke admin Haoxing",
+  "## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing) | Menurut keterangan pihak Haoxing, program bimbingan khusus persiapan ujian HSK tidak tersedia; yang tersedia adalah kelas HSK reguler dari HSK 1 sampai HSK 4B",
+  "## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing) | Untuk kepastian soal bimbingan persiapan ujian HSK, calon siswa dapat bertanya langsung ke admin Haoxing",
   "## Pre-test dan syarat masuk kelas (keterangan pihak Haoxing, bukan dari brosur) | Pre-test hanya berlaku untuk kelas Shuo (speaking) level 3 sampai 5, untuk kelas Shuo level 1 dan 2 pre-test tidak diperlukan",
   "## Pre-test dan syarat masuk kelas (keterangan pihak Haoxing, bukan dari brosur) | Pre-test Shuo dilakukan bersama laoshi dalam bentuk wawancara, lalu laoshi langsung memberi penilaian akhir dan level",
   "## Pre-test dan syarat masuk kelas (keterangan pihak Haoxing, bukan dari brosur) | Syarat kelas HSK: siswa sudah mencapai level yang sesuai dengan kelas yang ingin diambil, dibuktikan dengan sertifikat kelas yang pernah diambil (contoh: sertifikat HSK 2 untuk lanjut ke HSK 3)",
