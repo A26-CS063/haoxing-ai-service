@@ -93,8 +93,8 @@
 - Pre-test hanya diperlukan untuk kelas Shuo level 3 sampai 5, sedangkan kelas HSK memerlukan bukti sertifikat level sebelumnya
 - Pembayaran bisa DP terlebih dahulu dan dilunasi paling lambat H-1 sebelum periode kelas dimulai
 
-## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing, perlu dikonfirmasi ke admin)
-- Menurut keterangan pihak Haoxing, program bimbingan khusus persiapan ujian HSK sepertinya belum tersedia; yang tersedia adalah kelas HSK reguler dari HSK 1 sampai HSK 4B
+## Bimbingan persiapan ujian HSK (keterangan pihak Haoxing)
+- Menurut keterangan pihak Haoxing, program bimbingan khusus persiapan ujian HSK tidak tersedia; yang tersedia adalah kelas HSK reguler dari HSK 1 sampai HSK 4B
 - Untuk kepastian soal bimbingan persiapan ujian HSK, calon siswa dapat bertanya langsung ke admin Haoxing
 
 ## Pre-test dan syarat masuk kelas (keterangan pihak Haoxing, bukan dari brosur)
